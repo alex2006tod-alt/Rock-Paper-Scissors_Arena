@@ -3,14 +3,20 @@ using Persistence;
 
 namespace Server.Host.Services;
 
+public sealed class RandomServerMoveGenerator : IServerMoveGenerator
+{
+    public string NextMove() => GameMoves.All[Random.Shared.Next(GameMoves.All.Count)];
+}
+
 public class GameService : IGameService
 {
     private readonly IGameRepository _gameRepository;
-    private readonly Random _random = new();
+    private readonly IServerMoveGenerator _moveGenerator;
 
-    public GameService(IGameRepository gameRepository)
+    public GameService(IGameRepository gameRepository, IServerMoveGenerator moveGenerator)
     {
         _gameRepository = gameRepository;
+        _moveGenerator = moveGenerator;
     }
 
     public async Task<Game> GetOrStartActiveGameAsync(int userId)
@@ -32,21 +38,26 @@ public class GameService : IGameService
 
     public async Task<MoveResponse> ProcessMoveAsync(int userId, string playerMove)
     {
+        var normalizedMove = playerMove?.Trim().ToLowerInvariant() ?? string.Empty;
+        if (!GameMoves.IsValid(normalizedMove))
+        {
+            throw new ArgumentException(
+                $"Invalid move '{playerMove}'. Allowed moves: rock, paper, scissors.",
+                nameof(playerMove));
+        }
+
         var game = await GetOrStartActiveGameAsync(userId);
-        string[] moves = { "rock", "paper", "scissors" };
-        string serverMove = moves[_random.Next(3)];
-        
+        var serverMove = _moveGenerator.NextMove();
+
         string result;
         bool isGameOver = false;
 
-        if (playerMove == serverMove)
+        if (normalizedMove == serverMove)
         {
             result = "draw";
             game.DrawCount++;
         }
-        else if ((playerMove == "rock" && serverMove == "scissors") ||
-                 (playerMove == "scissors" && serverMove == "paper") ||
-                 (playerMove == "paper" && serverMove == "rock"))
+        else if (IsPlayerWin(normalizedMove, serverMove))
         {
             result = "win";
             game.Score++;
@@ -76,26 +87,26 @@ public class GameService : IGameService
         };
     }
 
-    public async Task<object> GetUserStatisticsAsync(int userId)
+    public async Task<UserStatisticsDto> GetUserStatisticsAsync(int userId)
     {
-        var completedGames = await _gameRepository.GetCompletedGamesByUserAsync(userId);
-        var gamesList = completedGames.ToList();
-        return new
-        {
-            TotalGamesPlayed = gamesList.Count,
-            HighestScore = gamesList.Any() ? gamesList.Max(g => g.Score) : 0
-        };
+        var completedGames = (await _gameRepository.GetCompletedGamesByUserAsync(userId)).ToList();
+        return new UserStatisticsDto(
+            TotalGamesPlayed: completedGames.Count,
+            HighestScore: completedGames.Count > 0 ? completedGames.Max(g => g.Score) : 0);
     }
 
-    public async Task<IEnumerable<object>> GetLeaderboardAsync()
+    public async Task<IEnumerable<LeaderboardEntryDto>> GetLeaderboardAsync()
     {
         var completedGames = await _gameRepository.GetCompletedGamesAsync();
-        return completedGames.Select(g => new
-        {
-            Username = g.User.Username,
-            FinalScore = g.Score,
-            DrawCount = g.DrawCount,
-            Timestamp = g.Timestamp
-        });
+        return completedGames.Select(g => new LeaderboardEntryDto(
+            Username: g.User.Username,
+            FinalScore: g.Score,
+            DrawCount: g.DrawCount,
+            Timestamp: g.Timestamp));
     }
+
+    private static bool IsPlayerWin(string playerMove, string serverMove) =>
+        (playerMove == GameMoves.Rock && serverMove == GameMoves.Scissors) ||
+        (playerMove == GameMoves.Scissors && serverMove == GameMoves.Paper) ||
+        (playerMove == GameMoves.Paper && serverMove == GameMoves.Rock);
 }

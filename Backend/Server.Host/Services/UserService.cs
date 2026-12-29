@@ -14,10 +14,16 @@ public class UserService : IUserService
 
     public async Task<User> GetOrCreateUserAsync(string username)
     {
-        var user = await _userRepository.GetByUsernameAsync(username);
+        var normalized = username?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(normalized) || normalized.Any(char.IsWhiteSpace))
+        {
+            throw new ArgumentException("Username must be non-empty and cannot contain spaces.", nameof(username));
+        }
+
+        var user = await _userRepository.GetByUsernameAsync(normalized);
         if (user == null)
         {
-            user = await _userRepository.AddAsync(new User { Username = username });
+            user = await _userRepository.AddAsync(new User { Username = normalized });
         }
         return user;
     }

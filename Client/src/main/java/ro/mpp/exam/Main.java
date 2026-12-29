@@ -9,23 +9,25 @@ import java.io.IOException;
 
 public class Main extends Application {
 
-    private static Scene scene;
+    private GameController controller;
 
     @Override
     public void start(Stage stage) throws IOException {
-        scene = new Scene(loadFXML("game"), 640, 480);
+        FXMLLoader fxmlLoader = new FXMLLoader(Main.class.getResource("game.fxml"));
+        Parent root = fxmlLoader.load();
+        controller = fxmlLoader.getController();
+
+        Scene scene = new Scene(root, 640, 480);
         stage.setScene(scene);
         stage.setTitle("Rock Paper Scissors");
         stage.show();
     }
 
-    static void setRoot(String fxml) throws IOException {
-        scene.setRoot(loadFXML(fxml));
-    }
-
-    private static Parent loadFXML(String fxml) throws IOException {
-        FXMLLoader fxmlLoader = new FXMLLoader(Main.class.getResource(fxml + ".fxml"));
-        return fxmlLoader.load();
+    @Override
+    public void stop() {
+        if (controller != null) {
+            controller.shutdown();
+        }
     }
 
     public static void main(String[] args) {
