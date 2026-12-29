@@ -149,9 +149,9 @@ public sealed class TcpGameServer : BackgroundService
                                 await BroadcastAsync("UPDATE_LEADERBOARD");
                             }
                         }
-                        catch (ArgumentException ex)
+                        catch (ArgumentException)
                         {
-                            await session.SendAsync($"ERROR {ex.Message}");
+                            await session.SendAsync("ERROR Invalid move");
                         }
                     }
                     else if (command == "QUIT")

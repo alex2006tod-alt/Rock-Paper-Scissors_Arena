@@ -19,8 +19,11 @@ out/
 *.iml
 .vscode/
 
-# Logs
+# Logs & Local SQLite DB
 *.log
+*.db
+*.db-shm
+*.db-wal
 
 # OS
 .DS_Store
