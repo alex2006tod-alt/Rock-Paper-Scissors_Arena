@@ -1,0 +1,31 @@
+# .NET / C#
+[Bb]in/
+[Oo]bj/
+.vs/
+*.user
+*.suo
+*.DotSettings.user
+*.dbmdl
+
+# Java / Maven
+target/
+out/
+*.class
+*.jar
+*.war
+
+# IDEs (JetBrains Rider / IntelliJ / VS Code)
+.idea/
+*.iml
+.vscode/
+
+# Logs
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Local planning roadmap
+ROADMAP.md
