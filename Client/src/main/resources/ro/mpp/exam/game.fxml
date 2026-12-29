@@ -8,7 +8,7 @@
 <?import javafx.scene.control.TextArea?>
 <?import javafx.geometry.Insets?>
 
-<VBox alignment="CENTER" spacing="10.0" xmlns="http://javafx.com/javafx/8.0.171" xmlns:fx="http://javafx.com/fxml/1" fx:controller="ro.mpp.exam.GameController">
+<VBox alignment="CENTER" spacing="10.0" xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1" fx:controller="ro.mpp.exam.GameController">
    <children>
       <Label text="Rock Paper Scissors" style="-fx-font-size: 20px; -fx-font-weight: bold;" />
       
@@ -21,9 +21,9 @@
       <Label fx:id="scoreLabel" text="Score: 0 | Draws: 0" style="-fx-font-weight: bold;" />
 
       <HBox spacing="10" alignment="CENTER">
-         <Button text="Rock" onAction="#onPlayRock" prefWidth="80" />
-         <Button text="Paper" onAction="#onPlayPaper" prefWidth="80" />
-         <Button text="Scissors" onAction="#onPlayScissors" prefWidth="80" />
+         <Button fx:id="rockButton" text="Rock" onAction="#onPlayRock" prefWidth="80" disable="true" />
+         <Button fx:id="paperButton" text="Paper" onAction="#onPlayPaper" prefWidth="80" disable="true" />
+         <Button fx:id="scissorsButton" text="Scissors" onAction="#onPlayScissors" prefWidth="80" disable="true" />
       </HBox>
 
       <HBox spacing="20" VBox.vgrow="ALWAYS">

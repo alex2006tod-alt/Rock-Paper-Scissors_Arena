@@ -2,17 +2,24 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
 using log4net;
-using Microsoft.Extensions.DependencyInjection;
 using Server.Host.Services;
 
 namespace Server.Host.Network;
 
-public class TcpGameServer
+public sealed class TcpGameServer : BackgroundService
 {
     private static readonly ILog Log = LogManager.GetLogger(typeof(TcpGameServer));
     private readonly int _port;
     private readonly IServiceProvider _serviceProvider;
-    private static readonly ConcurrentDictionary<int, StreamWriter> Clients = new();
+    private readonly ConcurrentDictionary<int, ClientSession> _clients = new();
+    private readonly TaskCompletionSource<int> _listeningPortTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public Task<int> ListeningPortAsync => _listeningPortTcs.Task;
+
+    public TcpGameServer(IConfiguration configuration, IServiceProvider serviceProvider)
+        : this(configuration.GetValue("TcpServer:Port", 5000), serviceProvider)
+    {
+    }
 
     public TcpGameServer(int port, IServiceProvider serviceProvider)
     {
@@ -20,76 +27,151 @@ public class TcpGameServer
         _serviceProvider = serviceProvider;
     }
 
-    public void Start()
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        Task.Run(async () =>
-        {
-            var listener = new TcpListener(IPAddress.Any, _port);
-            listener.Start();
-            Log.Info($"TCP Server started on port {_port}");
-
-            while (true)
-            {
-                var client = await listener.AcceptTcpClientAsync();
-                _ = HandleClientAsync(client);
-            }
-        });
-    }
-
-    private async Task HandleClientAsync(TcpClient client)
-    {
-        Log.Info("Client connected.");
-        int? currentUserId = null;
-        using var stream = client.GetStream();
-        using var reader = new StreamReader(stream);
-        using var writer = new StreamWriter(stream) { AutoFlush = true };
+        var listener = new TcpListener(IPAddress.Any, _port);
+        listener.Start();
+        var boundPort = ((IPEndPoint)listener.LocalEndpoint).Port;
+        _listeningPortTcs.TrySetResult(boundPort);
+        Log.Info($"TCP Server started on port {boundPort}");
 
         try
         {
-            while (client.Connected)
+            while (!stoppingToken.IsCancellationRequested)
             {
-                var line = await reader.ReadLineAsync();
-                if (line == null) break;
+                var client = await listener.AcceptTcpClientAsync(stoppingToken);
+                _ = HandleClientAsync(client, stoppingToken);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            Log.Info("TCP Server shutting down.");
+        }
+        finally
+        {
+            listener.Stop();
+            foreach (var session in _clients.Values)
+            {
+                session.Dispose();
+            }
+            _clients.Clear();
+        }
+    }
 
-                var parts = line.Split(' ');
-                var command = parts[0].ToUpper();
+    private async Task HandleClientAsync(TcpClient client, CancellationToken stoppingToken)
+    {
+        Log.Info("Client connected.");
+        int? currentUserId = null;
+        ClientSession? currentSession = null;
 
-                using var scope = _serviceProvider.CreateScope();
-                var userService = scope.ServiceProvider.GetRequiredService<IUserService>();
-                var gameService = scope.ServiceProvider.GetRequiredService<IGameService>();
+        try
+        {
+            using (client)
+            using (var stream = client.GetStream())
+            using (var reader = new StreamReader(stream))
+            using (var writer = new StreamWriter(stream) { AutoFlush = true })
+            using (var session = new ClientSession(writer))
+            {
+                currentSession = session;
 
-                if (command == "LOGIN" && parts.Length > 1)
+                while (client.Connected && !stoppingToken.IsCancellationRequested)
                 {
-                    var username = parts[1];
-                    var user = await userService.GetOrCreateUserAsync(username);
-                    currentUserId = user.Id;
-                    var game = await gameService.GetOrStartActiveGameAsync(user.Id);
-                    
-                    Clients[user.Id] = writer;
-                    await writer.WriteLineAsync($"LOGGEDIN {user.Id} {game.Score} {game.DrawCount}");
-                    Log.Info($"User {username} (ID: {user.Id}) logged in.");
-                }
-                else if (command == "MOVE" && parts.Length > 1 && currentUserId.HasValue)
-                {
-                    var move = parts[1].ToLower();
-                    var response = await gameService.ProcessMoveAsync(currentUserId.Value, move);
-                    
-                    await writer.WriteLineAsync($"RESULT {response.ServerMove} {response.Result} {response.CurrentScore} {response.DrawCount} {response.IsGameOver.ToString().ToLower()}");
-                    
-                    if (response.IsGameOver)
+                    var line = await reader.ReadLineAsync(stoppingToken);
+                    if (line == null)
                     {
-                        await BroadcastAsync("UPDATE_LEADERBOARD");
+                        break;
+                    }
+
+                    if (string.IsNullOrWhiteSpace(line))
+                    {
+                        continue;
+                    }
+
+                    var parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                    var command = parts[0].ToUpperInvariant();
+
+                    using var scope = _serviceProvider.CreateScope();
+                    var userService = scope.ServiceProvider.GetRequiredService<IUserService>();
+                    var gameService = scope.ServiceProvider.GetRequiredService<IGameService>();
+
+                    if (command == "LOGIN")
+                    {
+                        if (parts.Length != 2)
+                        {
+                            await session.SendAsync("ERROR Usage: LOGIN <username>");
+                            continue;
+                        }
+
+                        try
+                        {
+                            var username = parts[1];
+                            var user = await userService.GetOrCreateUserAsync(username);
+
+                            if (currentUserId.HasValue && currentUserId.Value != user.Id)
+                            {
+                                _clients.TryRemove(new KeyValuePair<int, ClientSession>(currentUserId.Value, session));
+                            }
+
+                            currentUserId = user.Id;
+                            var game = await gameService.GetOrStartActiveGameAsync(user.Id);
+
+                            _clients[user.Id] = session;
+                            await session.SendAsync($"LOGGEDIN {user.Id} {game.Score} {game.DrawCount}");
+                            Log.Info($"User {user.Username} (ID: {user.Id}) logged in.");
+                        }
+                        catch (ArgumentException ex)
+                        {
+                            await session.SendAsync($"ERROR {ex.Message}");
+                        }
+                    }
+                    else if (command == "MOVE")
+                    {
+                        if (!currentUserId.HasValue)
+                        {
+                            await session.SendAsync("ERROR Please login first");
+                            continue;
+                        }
+
+                        if (parts.Length != 2)
+                        {
+                            await session.SendAsync("ERROR Usage: MOVE <rock|paper|scissors>");
+                            continue;
+                        }
+
+                        try
+                        {
+                            var response = await gameService.ProcessMoveAsync(currentUserId.Value, parts[1]);
+                            await session.SendAsync(
+                                $"RESULT {response.ServerMove} {response.Result} {response.CurrentScore} {response.DrawCount} {response.IsGameOver.ToString().ToLowerInvariant()}");
+
+                            if (response.IsGameOver)
+                            {
+                                await BroadcastAsync("UPDATE_LEADERBOARD");
+                            }
+                        }
+                        catch (ArgumentException ex)
+                        {
+                            await session.SendAsync($"ERROR {ex.Message}");
+                        }
+                    }
+                    else if (command == "QUIT")
+                    {
+                        break;
+                    }
+                    else
+                    {
+                        await session.SendAsync("ERROR Unknown command");
                     }
                 }
-                else if (command == "QUIT")
-                {
-                    break;
-                }
-                else
-                {
-                    await writer.WriteLineAsync("ERROR Unknown command or not logged in");
-                }
             }
+        }
+        catch (OperationCanceledException)
+        {
+            // Server shutting down
+        }
+        catch (IOException ex)
+        {
+            Log.Info($"Client connection closed: {ex.Message}");
         }
         catch (Exception ex)
         {
@@ -97,27 +179,55 @@ public class TcpGameServer
         }
         finally
         {
-            if (currentUserId.HasValue)
+            if (currentUserId.HasValue && currentSession != null)
             {
-                Clients.TryRemove(currentUserId.Value, out _);
+                _clients.TryRemove(new KeyValuePair<int, ClientSession>(currentUserId.Value, currentSession));
             }
-            client.Close();
             Log.Info("Client disconnected.");
         }
     }
 
-    private static async Task BroadcastAsync(string message)
+    private async Task BroadcastAsync(string message)
     {
-        foreach (var writer in Clients.Values)
+        foreach (var entry in _clients)
         {
             try
             {
-                await writer.WriteLineAsync(message);
+                await entry.Value.SendAsync(message);
             }
-            catch
+            catch (Exception)
             {
-                // Ignore failed sends
+                _clients.TryRemove(entry);
             }
+        }
+    }
+
+    private sealed class ClientSession : IDisposable
+    {
+        private readonly StreamWriter _writer;
+        private readonly SemaphoreSlim _writeLock = new(1, 1);
+
+        public ClientSession(StreamWriter writer)
+        {
+            _writer = writer;
+        }
+
+        public async Task SendAsync(string message)
+        {
+            await _writeLock.WaitAsync();
+            try
+            {
+                await _writer.WriteLineAsync(message);
+            }
+            finally
+            {
+                _writeLock.Release();
+            }
+        }
+
+        public void Dispose()
+        {
+            _writeLock.Dispose();
         }
     }
 }

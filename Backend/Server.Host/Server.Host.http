@@ -1,6 +1,11 @@
 @Server.Host_HostAddress = http://localhost:5294
 
-GET {{Server.Host_HostAddress}}/weatherforecast/
+GET {{Server.Host_HostAddress}}/api/Leaderboard
+Accept: application/json
+
+###
+
+GET {{Server.Host_HostAddress}}/api/Statistics/1
 Accept: application/json
 
 ###
