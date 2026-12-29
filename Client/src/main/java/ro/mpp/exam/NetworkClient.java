@@ -4,15 +4,19 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.PrintWriter;
+import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 import java.util.function.Consumer;
 import java.util.logging.Logger;
 
 public class NetworkClient {
     private static final Logger LOGGER = Logger.getLogger(NetworkClient.class.getName());
+    private static final int DEFAULT_CONNECT_TIMEOUT_MS = 3000;
 
     private final String host;
     private final int port;
+    private final int connectTimeoutMs;
     private final Object sendLock = new Object();
 
     private volatile boolean connected;
@@ -24,8 +28,13 @@ public class NetworkClient {
     private Consumer<String> onConnectionStatusChanged;
 
     public NetworkClient(String host, int port) {
+        this(host, port, DEFAULT_CONNECT_TIMEOUT_MS);
+    }
+
+    public NetworkClient(String host, int port, int connectTimeoutMs) {
         this.host = host;
         this.port = port;
+        this.connectTimeoutMs = connectTimeoutMs;
     }
 
     public String getHost() {
@@ -55,9 +64,11 @@ public class NetworkClient {
 
         intentionalDisconnect = false;
         try {
-            socket = new Socket(host, port);
-            out = new PrintWriter(socket.getOutputStream(), true);
-            in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+            Socket newSocket = new Socket();
+            newSocket.connect(new InetSocketAddress(host, port), connectTimeoutMs);
+            socket = newSocket;
+            out = new PrintWriter(newSocket.getOutputStream(), true, StandardCharsets.UTF_8);
+            in = new BufferedReader(new InputStreamReader(newSocket.getInputStream(), StandardCharsets.UTF_8));
             connected = true;
             LOGGER.info("Connected to server " + host + ":" + port);
 
@@ -65,7 +76,7 @@ public class NetworkClient {
             listenerThread.setDaemon(true);
             listenerThread.start();
             return true;
-        } catch (IOException e) {
+        } catch (IOException | IllegalArgumentException e) {
             connected = false;
             LOGGER.severe("Connection failed: " + e.getMessage());
             notifyStatus("Unable to connect to server at " + host + ":" + port);
@@ -88,7 +99,7 @@ public class NetworkClient {
         } finally {
             connected = false;
             if (!intentionalDisconnect) {
-                notifyStatus("Disconnected from server.");
+                notifyStatus("Disconnected from server at " + host + ":" + port + ".");
             }
         }
     }

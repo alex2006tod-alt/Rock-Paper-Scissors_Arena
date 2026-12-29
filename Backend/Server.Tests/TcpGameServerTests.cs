@@ -59,11 +59,10 @@ public class TcpGameServerTests
             Assert.NotNull(login2);
             Assert.StartsWith("LOGGEDIN ", login2);
 
-            // Invalid move should return ERROR
+            // Invalid move should return exact ERROR Invalid move
             await writer1.WriteLineAsync("MOVE banana");
             var invalidMoveResp = await reader1.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5));
-            Assert.NotNull(invalidMoveResp);
-            Assert.StartsWith("ERROR", invalidMoveResp);
+            Assert.Equal("ERROR Invalid move", invalidMoveResp);
 
             // Valid winning move (rock vs scissors)
             await writer1.WriteLineAsync("MOVE rock");

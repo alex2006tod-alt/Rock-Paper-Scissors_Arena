@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  backend:
+    name: Backend (.NET 10)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore Backend/MPP_Exam.slnx
+
+      - name: Build
+        run: dotnet build Backend/MPP_Exam.slnx --no-restore
+
+      - name: Test
+        run: dotnet test Backend/MPP_Exam.slnx --no-build --verbosity normal
+
+  client:
+    name: Desktop Client (Java 25 / Maven)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Build & Test
+        run: mvn -B -f Client/pom.xml test

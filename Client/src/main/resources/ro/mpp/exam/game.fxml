@@ -1,45 +1,116 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<?import javafx.scene.layout.VBox?>
-<?import javafx.scene.layout.HBox?>
-<?import javafx.scene.control.Label?>
-<?import javafx.scene.control.Button?>
-<?import javafx.scene.control.TextField?>
-<?import javafx.scene.control.TextArea?>
 <?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ListView?>
+<?import javafx.scene.control.TableColumn?>
+<?import javafx.scene.control.TableView?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.VBox?>
 
-<VBox alignment="CENTER" spacing="10.0" xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1" fx:controller="ro.mpp.exam.GameController">
-   <children>
-      <Label text="Rock Paper Scissors" style="-fx-font-size: 20px; -fx-font-weight: bold;" />
-      
-      <HBox spacing="10" alignment="CENTER">
-         <TextField fx:id="usernameField" promptText="Enter username..." />
-         <Button text="Login" onAction="#onLogin" />
-      </HBox>
-      
-      <Label fx:id="statusLabel" text="Status: Please login" style="-fx-text-fill: blue;" />
-      <Label fx:id="scoreLabel" text="Score: 0 | Draws: 0" style="-fx-font-weight: bold;" />
+<VBox spacing="12.0" styleClass="root-container"
+      xmlns="http://javafx.com/javafx/21"
+      xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="ro.mpp.exam.GameController">
+    <padding>
+        <Insets top="16.0" right="18.0" bottom="16.0" left="18.0"/>
+    </padding>
 
-      <HBox spacing="10" alignment="CENTER">
-         <Button fx:id="rockButton" text="Rock" onAction="#onPlayRock" prefWidth="80" disable="true" />
-         <Button fx:id="paperButton" text="Paper" onAction="#onPlayPaper" prefWidth="80" disable="true" />
-         <Button fx:id="scissorsButton" text="Scissors" onAction="#onPlayScissors" prefWidth="80" disable="true" />
-      </HBox>
+    <!-- Header -->
+    <HBox alignment="CENTER_LEFT" spacing="10.0">
+        <Label text="Rock Paper Scissors" styleClass="app-title"/>
+        <Region HBox.hgrow="ALWAYS"/>
+        <Label fx:id="connectionBadge" text="Disconnected" styleClass="badge, badge-disconnected"/>
+    </HBox>
 
-      <HBox spacing="20" VBox.vgrow="ALWAYS">
-         <VBox spacing="5" HBox.hgrow="ALWAYS">
-            <Label text="Your Statistics:" />
-            <TextArea fx:id="statsArea" editable="false" wrapText="true" prefHeight="100" />
-         </VBox>
-         <VBox spacing="5" HBox.hgrow="ALWAYS">
-            <Label text="Leaderboard:" />
-            <TextArea fx:id="leaderboardArea" editable="false" wrapText="true" prefHeight="100" />
-         </VBox>
-      </HBox>
-      
-      <Button text="Refresh Stats/Leaderboard" onAction="#refreshAllData" />
-   </children>
-   <padding>
-      <Insets bottom="20.0" left="20.0" right="20.0" top="20.0" />
-   </padding>
+    <!-- Compact Connection Bar -->
+    <HBox alignment="CENTER_LEFT" spacing="8.0" styleClass="connection-bar">
+        <Label text="Host:" styleClass="field-label"/>
+        <TextField fx:id="hostField" prefWidth="135.0" promptText="localhost"/>
+        <Label text="Port:" styleClass="field-label"/>
+        <TextField fx:id="portField" prefWidth="75.0" promptText="5000"/>
+        <Label text="API URL:" styleClass="field-label"/>
+        <TextField fx:id="apiUrlField" HBox.hgrow="ALWAYS" promptText="http://localhost:5294/api"/>
+        <Button fx:id="connectButton" text="Connect" onAction="#onConnectClicked" styleClass="btn-secondary"/>
+    </HBox>
+
+    <!-- Inline Connection / Warning Alert Banner -->
+    <HBox fx:id="alertBanner" alignment="CENTER_LEFT" spacing="10.0"
+          styleClass="alert-banner" visible="false" managed="false">
+        <Label fx:id="alertLabel" text="" wrapText="true" HBox.hgrow="ALWAYS" styleClass="alert-banner-text"/>
+        <Button text="Reconnect" onAction="#onConnectClicked" styleClass="btn-warning"/>
+    </HBox>
+
+    <!-- Login & Move Controls -->
+    <VBox spacing="10.0" styleClass="panel-card">
+        <HBox alignment="CENTER_LEFT" spacing="10.0">
+            <Label text="Player:" styleClass="field-label"/>
+            <TextField fx:id="usernameField" prefWidth="210.0"
+                       promptText="Enter username..." onAction="#onLogin"/>
+            <Button fx:id="loginButton" text="Login" onAction="#onLogin" styleClass="btn-primary"/>
+            <Region HBox.hgrow="ALWAYS"/>
+            <HBox alignment="CENTER_RIGHT" spacing="8.0">
+                <Button fx:id="rockButton" text="Rock" onAction="#onPlayRock"
+                        disable="true" styleClass="btn-move, btn-rock"/>
+                <Button fx:id="paperButton" text="Paper" onAction="#onPlayPaper"
+                        disable="true" styleClass="btn-move, btn-paper"/>
+                <Button fx:id="scissorsButton" text="Scissors" onAction="#onPlayScissors"
+                        disable="true" styleClass="btn-move, btn-scissors"/>
+            </HBox>
+        </HBox>
+        <Label fx:id="statusLabel" text="Connecting to server..." maxWidth="Infinity"
+               wrapText="true" styleClass="status-banner, result-info"/>
+    </VBox>
+
+    <!-- Stat Cards -->
+    <HBox spacing="12.0">
+        <VBox spacing="2.0" HBox.hgrow="ALWAYS" styleClass="stat-card">
+            <Label text="CURRENT SCORE" styleClass="stat-card-title"/>
+            <Label fx:id="currentScoreLabel" text="0" styleClass="stat-card-value, stat-accent-primary"/>
+        </VBox>
+        <VBox spacing="2.0" HBox.hgrow="ALWAYS" styleClass="stat-card">
+            <Label text="CURRENT DRAWS" styleClass="stat-card-title"/>
+            <Label fx:id="currentDrawsLabel" text="0" styleClass="stat-card-value, stat-accent-neutral"/>
+        </VBox>
+        <VBox spacing="2.0" HBox.hgrow="ALWAYS" styleClass="stat-card">
+            <Label text="GAMES PLAYED" styleClass="stat-card-title"/>
+            <Label fx:id="gamesPlayedLabel" text="—" styleClass="stat-card-value"/>
+        </VBox>
+        <VBox spacing="2.0" HBox.hgrow="ALWAYS" styleClass="stat-card">
+            <Label text="HIGHEST SCORE" styleClass="stat-card-title"/>
+            <Label fx:id="highestScoreLabel" text="—" styleClass="stat-card-value, stat-accent-gold"/>
+        </VBox>
+    </HBox>
+
+    <!-- Leaderboard Table & Round History -->
+    <HBox spacing="14.0" VBox.vgrow="ALWAYS">
+        <VBox spacing="8.0" HBox.hgrow="ALWAYS" prefWidth="520.0" styleClass="panel-card">
+            <HBox alignment="CENTER_LEFT" spacing="8.0">
+                <Label text="Leaderboard" styleClass="section-title"/>
+                <Region HBox.hgrow="ALWAYS"/>
+                <Button text="Refresh" onAction="#refreshAllData" styleClass="btn-ghost"/>
+            </HBox>
+            <TableView fx:id="leaderboardTable" VBox.vgrow="ALWAYS" styleClass="leaderboard-table">
+                <columns>
+                    <TableColumn fx:id="rankColumn" text="Rank" prefWidth="58.0"/>
+                    <TableColumn fx:id="playerColumn" text="Player" prefWidth="145.0"/>
+                    <TableColumn fx:id="bestScoreColumn" text="Best Score" prefWidth="88.0"/>
+                    <TableColumn fx:id="drawsColumn" text="Draws" prefWidth="70.0"/>
+                    <TableColumn fx:id="dateColumn" text="Date" prefWidth="135.0"/>
+                </columns>
+            </TableView>
+        </VBox>
+
+        <VBox spacing="8.0" HBox.hgrow="ALWAYS" prefWidth="360.0" styleClass="panel-card">
+            <HBox alignment="CENTER_LEFT" spacing="8.0">
+                <Label text="Round History" styleClass="section-title"/>
+                <Region HBox.hgrow="ALWAYS"/>
+                <Button text="Clear" onAction="#onClearHistory" styleClass="btn-ghost"/>
+            </HBox>
+            <ListView fx:id="roundHistoryList" VBox.vgrow="ALWAYS" styleClass="history-list"/>
+        </VBox>
+    </HBox>
 </VBox>
